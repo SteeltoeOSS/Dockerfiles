@@ -4,6 +4,7 @@
 # =============================================================================
 # smoke-test.ps1: Start a built image, wait for its Docker health check, and clean up.
 #   Reads PORT and HEALTH_PATH from <image>/metadata/.
+#   Then runs <image>/smoke-test.ps1, if the image has one, for checks of its own.
 #   With -Pull, the local copy of the image is removed and the image is pulled from the
 #   registry first. Use that after a push, to check the image as others will get it.
 #   On the machine that built the image, Docker may reuse layers it still holds, so this
@@ -106,3 +107,12 @@ if ($failure) {
 }
 
 Write-Host "Smoke test passed"
+
+# An image can add checks of its own in <image>/smoke-test.ps1.
+$imageSmokeTest = Join-Path $imagesDirectory $Name "smoke-test.ps1"
+if (Test-Path $imageSmokeTest) {
+    & $imageSmokeTest -Image $image
+    if ($LASTEXITCODE -ne 0) {
+        exit 1
+    }
+}
