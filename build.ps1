@@ -250,11 +250,6 @@ try {
         throw "Image build failed with exit code $LASTEXITCODE"
     }
 
-    # TEMPORARY diagnostic (remove before merge)
-    if ($env:GITHUB_ACTIONS -eq "true") {
-        & "$ImagesDirectory/diag-image.ps1" -Image $ImageNameWithTag -Label "before health check layer"
-    }
-
     # Add the health check layer (healthcheck.Dockerfile) on top of the image that was just
     # built. bootBuildImage cannot set a HEALTHCHECK, so this is a separate step, and the
     # UAA server goes through it as well so all images get the same health check.

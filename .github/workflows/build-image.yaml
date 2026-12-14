@@ -57,11 +57,6 @@ jobs:
     - name: Push image
       run: docker push ${{ env.REGISTRY }}/${{ inputs.image }}:${{ env.TAG }}
 
-    - name: TEMPORARY diagnostic (remove before merge)
-      if: always()
-      shell: pwsh
-      run: ./diag-image.ps1 -Image '${{ env.REGISTRY }}/${{ inputs.image }}:${{ env.TAG }}' -Label 'final image'
-
     - name: Verify pushed image can be pulled
       shell: bash
       # Podman has its own image storage, so this is a real download that checks every layer
