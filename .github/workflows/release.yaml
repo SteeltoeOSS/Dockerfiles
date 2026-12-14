@@ -109,7 +109,15 @@ jobs:
         docker push "${fullImage}:${major}"
         docker push "${fullImage}:latest"
 
-    - name: Verify pushed image
+    - name: Verify pushed image can be pulled
+      if: steps.filter.outputs.skip != 'true'
+      shell: bash
+      # Podman has its own image storage, so this is a real download that checks every layer
+      # against the image config. Docker on the runner still holds the layers it just built
+      # and does not notice a manifest that lists the wrong ones.
+      run: podman pull '${{ env.REGISTRY }}/${{ matrix.image }}:${{ steps.build.outputs.version_tag }}' && podman image rm '${{ env.REGISTRY }}/${{ matrix.image }}:${{ steps.build.outputs.version_tag }}'
+
+    - name: Smoke test pushed image
       if: steps.filter.outputs.skip != 'true'
       shell: pwsh
       run: ./smoke-test.ps1 -Name '${{ matrix.image }}' -Registry '${{ env.REGISTRY }}' -Tag '${{ steps.build.outputs.version_tag }}' -Pull

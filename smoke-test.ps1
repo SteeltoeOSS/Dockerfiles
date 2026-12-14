@@ -5,8 +5,9 @@
 # smoke-test.ps1: Start a built image, wait for its Docker health check, and clean up.
 #   Reads PORT and HEALTH_PATH from <image>/metadata/.
 #   With -Pull, the local copy of the image is removed and the image is pulled from the
-#   registry first. Use that after a push, to catch an image that runs where it was built
-#   but cannot be pulled.
+#   registry first. Use that after a push, to check the image as others will get it.
+#   On the machine that built the image, Docker may reuse layers it still holds, so this
+#   does not replace a pull by a separate tool (CI uses Podman for that).
 # =============================================================================
 
 param (

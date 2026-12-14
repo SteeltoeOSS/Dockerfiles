@@ -62,7 +62,14 @@ jobs:
       shell: pwsh
       run: ./diag-image.ps1 -Image '${{ env.REGISTRY }}/${{ inputs.image }}:${{ env.TAG }}' -Label 'final image'
 
-    - name: Verify pushed image
+    - name: Verify pushed image can be pulled
+      shell: bash
+      # Podman has its own image storage, so this is a real download that checks every layer
+      # against the image config. Docker on the runner still holds the layers it just built
+      # and does not notice a manifest that lists the wrong ones.
+      run: podman pull '${{ env.REGISTRY }}/${{ inputs.image }}:${{ env.TAG }}' && podman image rm '${{ env.REGISTRY }}/${{ inputs.image }}:${{ env.TAG }}'
+
+    - name: Smoke test pushed image
       shell: pwsh
       run: ./smoke-test.ps1 -Name '${{ inputs.image }}' -Registry '${{ env.REGISTRY }}' -Tag '${{ env.TAG }}' -Pull
 

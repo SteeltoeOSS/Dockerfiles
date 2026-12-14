@@ -74,7 +74,7 @@ services:
 
 `docker compose up --wait` likewise returns once the servers accept requests. A container that listens on a different port (for example with `--server.port`) must set the `THC_PORT` environment variable to match. Kubernetes and Cloud Foundry ignore the image's `HEALTHCHECK` and use their own probes.
 
-`smoke-test.ps1` waits for Docker to report the container as healthy, so CI verifies the health check itself. After pushing, CI runs it again with `-Pull`, which removes the local copy and pulls the image from the registry, to catch an image that runs where it was built but cannot be pulled.
+`smoke-test.ps1` waits for Docker to report the container as healthy, so CI verifies the health check itself. After pushing, CI pulls the image with Podman and runs the smoke test again with `-Pull`, to catch an image that runs where it was built but cannot be pulled. Podman is used because it downloads and checks every layer; Docker on the build machine still holds the layers it just built.
 
 ### `gradle-wrapper.jar`
 
