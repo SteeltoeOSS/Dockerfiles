@@ -108,3 +108,8 @@ jobs:
         docker push "${fullImage}:${majorMinor}"
         docker push "${fullImage}:${major}"
         docker push "${fullImage}:latest"
+
+    - name: Verify pushed image
+      if: steps.filter.outputs.skip != 'true'
+      shell: pwsh
+      run: ./smoke-test.ps1 -Name '${{ matrix.image }}' -Registry '${{ env.REGISTRY }}' -Tag '${{ steps.build.outputs.version_tag }}' -Pull

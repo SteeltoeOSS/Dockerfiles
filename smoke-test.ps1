@@ -4,12 +4,16 @@
 # =============================================================================
 # smoke-test.ps1: Start a built image, wait for its Docker health check, and clean up.
 #   Reads PORT and HEALTH_PATH from <image>/metadata/.
+#   With -Pull, the local copy of the image is removed and the image is pulled from the
+#   registry first. Use that after a push, to catch an image that runs where it was built
+#   but cannot be pulled.
 # =============================================================================
 
 param (
     [Parameter(Mandatory)] [string] $Name,      # image slug, e.g. "config-server"
     [Parameter(Mandatory)] [string] $Registry,  # e.g. "steeltoe.azurecr.io"
     [Parameter(Mandatory)] [string] $Tag,       # e.g. "4.3.1" or "dev"
+    [switch] $Pull,                             # test the image as pulled from the registry
     [int] $MaxAttempts = 60,
     [int] $DelaySeconds = 3
 )
@@ -30,6 +34,18 @@ $url   = "http://localhost:${port}${healthPath}"
 
 Write-Host "Starting smoke test for $image"
 Write-Host "Health endpoint: $url"
+
+if ($Pull) {
+    # Remove the local copy first: pulling a tag that is already present with the same
+    # digest downloads and verifies nothing.
+    docker image rm --force $image 2>&1 | Out-Null
+    Write-Host "Pulling $image"
+    docker pull $image
+    if ($LASTEXITCODE -ne 0) {
+        Write-Error "Smoke test FAILED: could not pull $image"
+        exit 1
+    }
+}
 
 $containerId = (docker run -d -p "${port}:${port}" $image).Trim()
 Write-Host "Container started: $containerId"

@@ -57,6 +57,10 @@ jobs:
     - name: Push image
       run: docker push ${{ env.REGISTRY }}/${{ inputs.image }}:${{ env.TAG }}
 
+    - name: Verify pushed image
+      shell: pwsh
+      run: ./smoke-test.ps1 -Name '${{ inputs.image }}' -Registry '${{ env.REGISTRY }}' -Tag '${{ env.TAG }}' -Pull
+
     - name: Post or update PR comment with image run instructions
       uses: actions/github-script@v9
       if: ${{ github.event_name == 'pull_request' }}
