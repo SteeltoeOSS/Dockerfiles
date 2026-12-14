@@ -12,7 +12,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * With {@code auth.enabled=true}, {@code BasicOrNoAuthConfig} wires the HTTP Basic
  * security chain plus an in-memory user. This verifies that custom logic end to end:
- * unauthenticated requests are rejected and valid credentials are accepted.
+ * unauthenticated requests are rejected and valid credentials are accepted. The health
+ * endpoint is the exception: the image's Docker health check calls it without credentials.
  */
 @SpringBootTest(
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
@@ -30,9 +31,17 @@ class ConfigServerAuthEnabledTests {
 
     @Test
     void rejectsRequestsWithoutCredentials() {
-        ResponseEntity<String> response = restTemplate.getForEntity("/actuator/health", String.class);
+        ResponseEntity<String> response = restTemplate.getForEntity("/application/default", String.class);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+    }
+
+    @Test
+    void allowsHealthCheckWithoutCredentials() {
+        ResponseEntity<String> response = restTemplate.getForEntity("/actuator/health", String.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(response.getBody()).contains("UP");
     }
 
     @Test
