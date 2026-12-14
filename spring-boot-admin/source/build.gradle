@@ -50,9 +50,17 @@ bootBuildImage {
     // A fixed creation timestamp keeps the image digest reproducible. CI overrides this with
     // the commit timestamp via -PimageCreatedDate; the fixed epoch is the reproducible default.
     createdDate = project.findProperty('imageCreatedDate') ?: '1980-01-01T00:00:00Z'
+    // The buildpack's memory calculator limits direct memory to 10 MB. Netty 4.2's default
+    // (adaptive) allocator keeps buffers per event loop thread and does not size itself to that
+    // limit, so on hosts with many processors proxied actuator requests fail with
+    // OutOfDirectMemoryError. The pooled allocator (the default up to Netty 4.1) does size itself
+    // to the limit. Prepending the option (instead of appending) lets a JAVA_TOOL_OPTIONS value
+    // set at runtime override it.
     environment = [
        "BP_SPRING_CLOUD_BINDINGS_DISABLED": "true",
-       "BP_JVM_AOTCACHE_ENABLED": "true"
+       "BP_JVM_AOTCACHE_ENABLED": "true",
+       "BPE_DELIM_JAVA_TOOL_OPTIONS": " ",
+       "BPE_PREPEND_JAVA_TOOL_OPTIONS": "-Dio.netty.allocator.type=pooled"
     ]
 }
 
