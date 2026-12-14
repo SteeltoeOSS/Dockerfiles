@@ -57,6 +57,11 @@ jobs:
     - name: Push image
       run: docker push ${{ env.REGISTRY }}/${{ inputs.image }}:${{ env.TAG }}
 
+    - name: TEMPORARY diagnostic (remove before merge)
+      if: always()
+      shell: pwsh
+      run: ./diag-image.ps1 -Image '${{ env.REGISTRY }}/${{ inputs.image }}:${{ env.TAG }}' -Label 'final image'
+
     - name: Verify pushed image
       shell: pwsh
       run: ./smoke-test.ps1 -Name '${{ inputs.image }}' -Registry '${{ env.REGISTRY }}' -Tag '${{ env.TAG }}' -Pull
