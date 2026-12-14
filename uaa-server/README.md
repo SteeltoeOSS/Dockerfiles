@@ -16,6 +16,10 @@ To run this image locally, overwriting the included `uaa.yml` file:
 docker run -it -p 8080:8080 --name steeltoe-uaa -v $pwd/uaa.yml:/uaa/uaa.yml steeltoe.azurecr.io/uaa-server
 ```
 
+## Health check
+
+The image includes a Docker `HEALTHCHECK` that requests `/healthz` on port 8080, so `docker compose up --wait` and `depends_on: condition: service_healthy` work without a `healthcheck:` in the compose file.
+
 ## Customizing for your Cloud Foundry environment
 
 These instructions will help you deploy this image to use as an identity provider for Tanzu [Single Sign-On](https://techdocs.broadcom.com/us/en/vmware-tanzu/platform/single-sign-on/1-17/sso/index.html):

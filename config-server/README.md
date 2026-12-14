@@ -34,6 +34,12 @@ docker run --publish 8888:8888 steeltoe.azurecr.io/config-server \
     --auth.password=myCustomPassword
 ```
 
+With basic auth enabled, `/actuator/health` stays available without credentials so the image's health check keeps working. It only reports a status.
+
+## Health check
+
+The image includes a Docker `HEALTHCHECK` that requests `/actuator/health` on port 8888, so `docker compose up --wait` and `depends_on: condition: service_healthy` work without a `healthcheck:` in the compose file. If you change the port with `--server.port`, set the `THC_PORT` environment variable to the same value.
+
 ## Resources
 
 | Path | Description |

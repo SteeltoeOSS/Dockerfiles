@@ -8,6 +8,8 @@ on:
     - 'config-server/**'
     - '!config-server/README.md'
     - 'build.ps1'
+    - 'healthcheck.Dockerfile'
+    - 'smoke-test.ps1'
   push:
     branches:
     - main
@@ -17,6 +19,8 @@ on:
     - 'config-server/**'
     - '!config-server/README.md'
     - 'build.ps1'
+    - 'healthcheck.Dockerfile'
+    - 'smoke-test.ps1'
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
