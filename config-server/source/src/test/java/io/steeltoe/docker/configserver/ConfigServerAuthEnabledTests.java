@@ -1,11 +1,15 @@
 package io.steeltoe.docker.configserver;
 
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.web.client.TestRestTemplate;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
+
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.util.Base64;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -26,31 +30,40 @@ import static org.assertj.core.api.Assertions.assertThat;
         })
 class ConfigServerAuthEnabledTests {
 
-    @Autowired
-    private TestRestTemplate restTemplate;
+    @Value("${local.server.port}")
+    private int port;
 
     @Test
-    void rejectsRequestsWithoutCredentials() {
-        ResponseEntity<String> response = restTemplate.getForEntity("/application/default", String.class);
+    void rejectsRequestsWithoutCredentials() throws Exception {
+        HttpResponse<String> response = get("/application/default", null, null);
 
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThat(response.statusCode()).isEqualTo(401);
     }
 
     @Test
-    void allowsHealthCheckWithoutCredentials() {
-        ResponseEntity<String> response = restTemplate.getForEntity("/actuator/health", String.class);
+    void allowsHealthCheckWithoutCredentials() throws Exception {
+        HttpResponse<String> response = get("/actuator/health", null, null);
 
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(response.getBody()).contains("UP");
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.body()).contains("UP");
     }
 
     @Test
-    void acceptsRequestsWithValidCredentials() {
-        ResponseEntity<String> response = restTemplate
-                .withBasicAuth("tester", "secret")
-                .getForEntity("/actuator/health", String.class);
+    void acceptsRequestsWithValidCredentials() throws Exception {
+        HttpResponse<String> response = get("/actuator/health", "tester", "secret");
 
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(response.getBody()).contains("UP");
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.body()).contains("UP");
+    }
+
+    // The JDK HTTP client keeps these tests independent of which Spring test client
+    // modules a given Spring Boot version puts on the classpath.
+    private HttpResponse<String> get(String path, String username, String password) throws Exception {
+        HttpRequest.Builder request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path));
+        if (username != null) {
+            String credentials = Base64.getEncoder().encodeToString((username + ":" + password).getBytes(StandardCharsets.UTF_8));
+            request.header("Authorization", "Basic " + credentials);
+        }
+        return HttpClient.newHttpClient().send(request.GET().build(), HttpResponse.BodyHandlers.ofString());
     }
 }

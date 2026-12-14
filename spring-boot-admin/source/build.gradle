@@ -1,11 +1,11 @@
 plugins {
 	id 'java'
-	id 'org.springframework.boot' version '3.5.14'
+	id 'org.springframework.boot' version '4.2.0'
 	id 'io.spring.dependency-management' version '1.1.7'
 }
 
 group = 'io.steeltoe.docker'
-version = '3.5.8'
+version = '4.2.0'
 description = 'SpringBootAdmin for local development with Steeltoe'
 
 java {
@@ -19,7 +19,7 @@ repositories {
 }
 
 ext {
-	set('springBootAdminVersion', "3.5.8")
+	set('springBootAdminVersion', "4.2.0")
 }
 
 dependencies {
