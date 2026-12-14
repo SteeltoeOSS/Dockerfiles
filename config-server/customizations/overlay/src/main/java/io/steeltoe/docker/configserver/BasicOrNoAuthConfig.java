@@ -2,7 +2,7 @@ package io.steeltoe.docker.configserver;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.boot.autoconfigure.security.SecurityProperties;
+import org.springframework.boot.security.autoconfigure.web.servlet.SecurityFilterProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
@@ -41,7 +41,7 @@ public class BasicOrNoAuthConfig {
 
     @Bean
     @ConditionalOnProperty(prefix = "auth", name = "enabled", havingValue = "true")
-    @Order(SecurityProperties.BASIC_AUTH_ORDER)
+    @Order(SecurityFilterProperties.BASIC_AUTH_ORDER)
     public SecurityFilterChain basicAuthChain(HttpSecurity http) throws Exception {
         http
             // The health endpoint stays open so the image's Docker health check, which
@@ -56,7 +56,7 @@ public class BasicOrNoAuthConfig {
 
     @Bean
     @ConditionalOnProperty(prefix = "auth", name = "enabled", havingValue = "false", matchIfMissing = true)
-    @Order(SecurityProperties.BASIC_AUTH_ORDER)
+    @Order(SecurityFilterProperties.BASIC_AUTH_ORDER)
     public SecurityFilterChain permitAllChain(HttpSecurity http) throws Exception {
         http
             .authorizeHttpRequests(auth -> auth.anyRequest().permitAll())
