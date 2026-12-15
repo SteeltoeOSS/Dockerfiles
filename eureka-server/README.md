@@ -19,3 +19,9 @@ The image includes a Docker `HEALTHCHECK` that requests `/actuator/health` on po
 | / | Service registration listing |
 | /eureka/apps | Registration metadata |
 | /actuator/health | Health check |
+
+## Dashboard assets (temporary)
+
+`spring-cloud-netflix-eureka-server` 5.1.0 was published with a broken dashboard script and stylesheet ([spring-cloud-netflix#4637](https://github.com/spring-cloud/spring-cloud-netflix/issues/4637)). Until a fixed version is used, the image replaces them with the files from version 5.0.4, in `customizations/overlay/src/main/resources/static/eureka/`.
+
+To undo this when moving to 5.1.1 or later: delete that `static` directory and the two matching lines in `.gitattributes`, then regenerate with `update-project.ps1`. `eureka-server/smoke-test.ps1` checks that the assets are intact and should stay.

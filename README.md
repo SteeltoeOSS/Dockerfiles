@@ -76,7 +76,7 @@ services:
 
 `smoke-test.ps1` waits for Docker to report the container as healthy, so CI verifies the health check itself. After pushing, CI pulls the image with Podman and runs the smoke test again with `-Pull`, to catch an image that runs where it was built but cannot be pulled. Podman is used because it downloads and checks every layer; Docker on the build machine still holds the layers it just built.
 
-An image can add checks of its own in `<image>/smoke-test.ps1`, which `smoke-test.ps1` runs after its own checks pass. Spring Boot Admin has one: it registers the server with itself and sends concurrent actuator requests through the instance proxy, because the proxy can fail while the health check still passes.
+An image can add checks of its own in `<image>/smoke-test.ps1`, which `smoke-test.ps1` runs after its own checks pass. Eureka Server has one that checks the dashboard's script and stylesheet are intact. Spring Boot Admin has one too: it registers the server with itself and sends concurrent actuator requests through the instance proxy, because the proxy can fail while the health check still passes.
 
 ### `gradle-wrapper.jar`
 

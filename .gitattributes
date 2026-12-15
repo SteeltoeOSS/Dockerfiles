@@ -21,3 +21,8 @@
 
 # The health check Dockerfile contains a shell script that runs in a Linux container.
 *.Dockerfile text eol=lf
+
+# Temporary copies of the Eureka dashboard assets from spring-cloud-netflix-eureka-server 5.0.4
+# (see eureka-server/README.md). Keep them byte-for-byte identical to the originals.
+**/static/eureka/js/wro.js   -text
+**/static/eureka/css/wro.css -text
