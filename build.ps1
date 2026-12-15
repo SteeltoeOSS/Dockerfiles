@@ -96,10 +96,12 @@ try {
         throw "Unknown image $Name; run with -List to list available images"
     }
 
+    $UsingPodman = $false
     if (!(Get-Command "docker" -ErrorAction SilentlyContinue)) {
         if (Get-Command "podman" -ErrorAction SilentlyContinue) {
             Write-Host "Adding docker alias for podman"
             Set-Alias "docker" "podman"
+            $UsingPodman = $true
         }
         else {
             throw "'docker' command not found"
@@ -242,6 +244,59 @@ try {
         finally {
             Pop-Location  # workspace
         }
+    }
+
+    if ($LASTEXITCODE -ne 0) {
+        throw "Image build failed with exit code $LASTEXITCODE"
+    }
+
+    # Add the health check layer (healthcheck.Dockerfile) on top of the image that was just
+    # built. bootBuildImage cannot set a HEALTHCHECK, so this is a separate step, and the
+    # UAA server goes through it as well so all images get the same health check.
+    $healthPort = (Get-Content (Join-Path $ImageDirectory "metadata" "PORT")).Trim()
+    $healthPathFile = Join-Path $ImageDirectory "metadata" "HEALTH_PATH"
+    if (Test-Path $healthPathFile) {
+        $healthPath = (Get-Content $healthPathFile).Trim()
+    }
+    else {
+        $healthPath = "/actuator/health"
+    }
+
+    # Use the commit timestamp as the image creation date, like the bootBuildImage step,
+    # and fall back to the same fixed epoch (1980-01-01) when git is unavailable.
+    $sourceDateEpoch = "315532800"
+    if (Get-Command git -ErrorAction SilentlyContinue) {
+        $commitEpoch = (& git -C $ImagesDirectory show -s --format=%ct HEAD 2>$null)
+        if ($LASTEXITCODE -eq 0 -and $commitEpoch) {
+            $sourceDateEpoch = $commitEpoch.Trim()
+        }
+    }
+
+    $healthCheckArgs = @(
+        "build",
+        "--file", (Join-Path $ImagesDirectory "healthcheck.Dockerfile"),
+        "--tag", $ImageNameWithTag,
+        "--build-arg", "BASE_IMAGE=$ImageNameWithTag",
+        "--build-arg", "HEALTH_PORT=$healthPort",
+        "--build-arg", "HEALTH_PATH=$healthPath",
+        "--build-arg", "SOURCE_DATE_EPOCH=$sourceDateEpoch"
+    )
+    if ($UsingPodman) {
+        # Podman builds OCI-format images by default, and that format has no HEALTHCHECK.
+        $healthCheckArgs += @("--format", "docker")
+    }
+    # The build context is an empty directory: the Dockerfile copies nothing from it.
+    $healthCheckContext = Join-Path ([System.IO.Path]::GetTempPath()) "steeltoe-healthcheck-$([System.Guid]::NewGuid())"
+    New-Item -ItemType Directory -Path $healthCheckContext | Out-Null
+    try {
+        Write-Host "Adding health check: http://localhost:${healthPort}${healthPath}"
+        docker @healthCheckArgs $healthCheckContext
+        if ($LASTEXITCODE -ne 0) {
+            throw "Adding the health check failed with exit code $LASTEXITCODE"
+        }
+    }
+    finally {
+        Remove-Item -Recurse -Force $healthCheckContext -ErrorAction Ignore
     }
 
     if ($SmokeTest) {

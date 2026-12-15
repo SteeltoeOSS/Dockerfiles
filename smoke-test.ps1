@@ -2,14 +2,19 @@
 #Requires -Version 7.4
 
 # =============================================================================
-# smoke-test.ps1: Start a built image, poll the health endpoint, and clean up.
+# smoke-test.ps1: Start a built image, wait for its Docker health check, and clean up.
 #   Reads PORT and HEALTH_PATH from <image>/metadata/.
+#   With -Pull, the local copy of the image is removed and the image is pulled from the
+#   registry first. Use that after a push, to check the image as others will get it.
+#   On the machine that built the image, Docker may reuse layers it still holds, so this
+#   does not replace a pull by a separate tool (CI uses Podman for that).
 # =============================================================================
 
 param (
     [Parameter(Mandatory)] [string] $Name,      # image slug, e.g. "config-server"
     [Parameter(Mandatory)] [string] $Registry,  # e.g. "steeltoe.azurecr.io"
     [Parameter(Mandatory)] [string] $Tag,       # e.g. "4.3.1" or "dev"
+    [switch] $Pull,                             # test the image as pulled from the registry
     [int] $MaxAttempts = 60,
     [int] $DelaySeconds = 3
 )
@@ -31,34 +36,72 @@ $url   = "http://localhost:${port}${healthPath}"
 Write-Host "Starting smoke test for $image"
 Write-Host "Health endpoint: $url"
 
+if ($Pull) {
+    # Remove the local copy first: pulling a tag that is already present with the same
+    # digest downloads and verifies nothing.
+    docker image rm --force $image 2>&1 | Out-Null
+    Write-Host "Pulling $image"
+    docker pull $image
+    if ($LASTEXITCODE -ne 0) {
+        Write-Error "Smoke test FAILED: could not pull $image"
+        exit 1
+    }
+}
+
 $containerId = (docker run -d -p "${port}:${port}" $image).Trim()
 Write-Host "Container started: $containerId"
 
-$ok = $false
+# The image carries its own HEALTHCHECK (see healthcheck.Dockerfile). Wait for Docker to
+# report the container as healthy, which is what "docker compose up --wait" relies on,
+# then confirm the endpoint is also reachable through the published port.
+$failure = $null
 try {
+    $healthy = $false
     for ($i = 1; $i -le $MaxAttempts; $i++) {
-        try {
-            $response = Invoke-WebRequest -Uri $url -TimeoutSec 5 -SkipHttpErrorCheck -ErrorAction Stop
-            Write-Host "attempt ${i}: HTTP $($response.StatusCode)"
-            if ($response.StatusCode -eq 200) {
-                $ok = $true
-                break
-            }
+        $state = (docker inspect --format '{{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' $containerId).Trim()
+        Write-Host "attempt ${i}: container is $state"
+        $status, $health = $state -split ' '
+        if ($health -eq 'none') {
+            $failure = "the image defines no HEALTHCHECK"
+            break
         }
-        catch {
-            Write-Host "attempt ${i}: $($_.Message)"
+        if ($status -ne 'running') {
+            $failure = "the container stopped (status: $status)"
+            break
+        }
+        if ($health -eq 'healthy') {
+            $healthy = $true
+            break
         }
         Start-Sleep $DelaySeconds
     }
+
+    if ($healthy) {
+        $response = Invoke-WebRequest -Uri $url -TimeoutSec 5 -SkipHttpErrorCheck
+        Write-Host "GET ${url}: HTTP $($response.StatusCode)"
+        if ($response.StatusCode -ne 200) {
+            $failure = "$url returned HTTP $($response.StatusCode)"
+        }
+    }
+    elseif (-not $failure) {
+        $failure = "the container was not healthy after $MaxAttempts attempts"
+    }
+}
+catch {
+    $failure = $_.Exception.Message
 }
 finally {
+    if ($failure) {
+        Write-Host "----- health check log -----"
+        docker inspect --format '{{json .State.Health}}' $containerId
+    }
     Write-Host "----- container logs -----"
     docker logs $containerId
     docker rm -f $containerId | Out-Null
 }
 
-if (-not $ok) {
-    Write-Error "Smoke test FAILED: $url did not return HTTP 200 after $MaxAttempts attempts"
+if ($failure) {
+    Write-Error "Smoke test FAILED: $failure"
     exit 1
 }
 

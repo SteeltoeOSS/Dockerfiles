@@ -49,8 +49,8 @@ dependencyLocking {
 bootBuildImage {
     // Pin the builder and run image by digest so image contents are reproducible and
     // base-image updates become an explicit, reviewable change rather than silent drift.
-    builder = "paketobuildpacks/builder-noble-java-tiny@sha256:38e94b8533e158f201f17d1ad733d47df75728f80b640c4ebc5b9f2ebe831601"
-    runImage = "paketobuildpacks/ubuntu-noble-run-tiny@sha256:941d6d5324318352f08bd8e3af2c80ab7822f250b88ae4ecc22299c5367887a6"
+    builder = "paketobuildpacks/builder-noble-java-tiny@sha256:2620111bf6d629a76af1766ec2f0087324fb4fa59fe6ab5060f0b88111849a7c"
+    runImage = "paketobuildpacks/ubuntu-noble-run-tiny@sha256:8c08d6d5535e0c3fd30e652f166ef1c7fddcee7b795eab661e56187786ef7559"
     // A fixed creation timestamp keeps the image digest reproducible. CI overrides this with
     // the commit timestamp via -PimageCreatedDate; the fixed epoch is the reproducible default.
     createdDate = project.findProperty('imageCreatedDate') ?: '1980-01-01T00:00:00Z'
