@@ -1,12 +1,10 @@
 name: Release Images
 
 on:
-  release:
-    types: [published]
   workflow_dispatch:
     inputs:
       image:
-        description: 'Image to release (all if empty)'
+        description: 'Image to release'
         required: false
         type: choice
         options:
@@ -18,7 +16,8 @@ on:
         default: all
 
 permissions:
-  contents: read
+  # Needed to create the git tag that records which commit an image was released from.
+  contents: write
   packages: write
 
 env:
@@ -42,7 +41,7 @@ jobs:
       id: filter
       shell: bash
       run: |
-        if [[ "${{ inputs.image }}" != "" && "${{ inputs.image }}" != "all" && "${{ inputs.image }}" != "${{ matrix.image }}" ]]; then
+        if [[ "${{ inputs.image }}" != "all" && "${{ inputs.image }}" != "${{ matrix.image }}" ]]; then
           echo "skip=true" >> $GITHUB_OUTPUT
         else
           echo "skip=false" >> $GITHUB_OUTPUT
@@ -56,12 +55,20 @@ jobs:
         java-version: '25'
         cache: gradle
 
-    - name: Build image
+    - name: Login to container registry
       if: steps.filter.outputs.skip != 'true'
-      id: build
+      uses: docker/login-action@v4
+      with:
+        registry: ${{ vars.DOCKER_REGISTRY }}
+        username: ${{ secrets.DOCKER_USERNAME }}
+        password: ${{ secrets.DOCKER_PASSWORD }}
+
+    - name: Determine version
+      if: steps.filter.outputs.skip != 'true'
+      id: version
       shell: pwsh
       run: |
-        $version  = Get-Content "${{ matrix.image }}/metadata/IMAGE_VERSION"
+        $version  = (Get-Content "${{ matrix.image }}/metadata/IMAGE_VERSION").Trim()
         $revision = (Get-Content "${{ matrix.image }}/metadata/IMAGE_REVISION" -ErrorAction SilentlyContinue | ForEach-Object { $_.Trim() }) -join ""
 
         # When IMAGE_REVISION is set, the exact tag includes the suffix (for example: 4.3.1-2).
@@ -72,30 +79,56 @@ jobs:
             $versionTag = $version
         }
 
-        ./build.ps1 -Name '${{ matrix.image }}' -Registry '${{ env.REGISTRY }}' -Tag $versionTag
-
         echo "version_tag=$versionTag" >> $env:GITHUB_OUTPUT
         echo "version=$version" >> $env:GITHUB_OUTPUT
+        echo "git_tag=${{ matrix.image }}/$versionTag" >> $env:GITHUB_OUTPUT
+
+    - name: Check that this version is not released yet
+      if: steps.filter.outputs.skip != 'true'
+      shell: pwsh
+      env:
+        GH_TOKEN: ${{ github.token }}
+      # An exact version tag is never overwritten. To publish a new image for the same package
+      # version, set IMAGE_REVISION (see README.md).
+      run: |
+        $image  = "${{ env.REGISTRY }}/${{ matrix.image }}:${{ steps.version.outputs.version_tag }}"
+        $gitTag = "${{ steps.version.outputs.git_tag }}"
+
+        $output = (docker manifest inspect $image 2>&1 | Out-String)
+        if ($LASTEXITCODE -eq 0) {
+            Write-Error "$image already exists in the registry. Set IMAGE_REVISION to release a new image for this version."
+            exit 1
+        }
+        if ($output -notmatch 'no such manifest|manifest unknown|not found') {
+            Write-Error "Could not determine whether $image exists: $output"
+            exit 1
+        }
+        Write-Host "$image is not in the registry yet."
+
+        gh api "repos/${{ github.repository }}/git/ref/tags/$gitTag" --silent 2>$null
+        if ($LASTEXITCODE -eq 0) {
+            Write-Error "The git tag $gitTag already exists."
+            exit 1
+        }
+        Write-Host "The git tag $gitTag does not exist yet."
+        exit 0
+
+    - name: Build image
+      if: steps.filter.outputs.skip != 'true'
+      shell: pwsh
+      run: ./build.ps1 -Name '${{ matrix.image }}' -Registry '${{ env.REGISTRY }}' -Tag '${{ steps.version.outputs.version_tag }}'
 
     - name: Smoke test image
       if: steps.filter.outputs.skip != 'true'
       shell: pwsh
-      run: ./smoke-test.ps1 -Name '${{ matrix.image }}' -Registry '${{ env.REGISTRY }}' -Tag '${{ steps.build.outputs.version_tag }}'
-
-    - name: Login to container registry
-      if: steps.filter.outputs.skip != 'true'
-      uses: docker/login-action@v4
-      with:
-        registry: ${{ vars.DOCKER_REGISTRY }}
-        username: ${{ secrets.DOCKER_USERNAME }}
-        password: ${{ secrets.DOCKER_PASSWORD }}
+      run: ./smoke-test.ps1 -Name '${{ matrix.image }}' -Registry '${{ env.REGISTRY }}' -Tag '${{ steps.version.outputs.version_tag }}'
 
     - name: Push image
       if: steps.filter.outputs.skip != 'true'
       shell: pwsh
       run: |
-        $versionTag = "${{ steps.build.outputs.version_tag }}"
-        $version    = "${{ steps.build.outputs.version }}"
+        $versionTag = "${{ steps.version.outputs.version_tag }}"
+        $version    = "${{ steps.version.outputs.version }}"
         $majorMinor = $version.Split('.')[0..1] -join '.'
         $major      = $version.Split('.')[0]
 
@@ -115,9 +148,20 @@ jobs:
       # Podman has its own image storage, so this is a real download that checks every layer
       # against the image config. Docker on the runner still holds the layers it just built
       # and does not notice a manifest that lists the wrong ones.
-      run: podman pull '${{ env.REGISTRY }}/${{ matrix.image }}:${{ steps.build.outputs.version_tag }}' && podman image rm '${{ env.REGISTRY }}/${{ matrix.image }}:${{ steps.build.outputs.version_tag }}'
+      run: podman pull '${{ env.REGISTRY }}/${{ matrix.image }}:${{ steps.version.outputs.version_tag }}' && podman image rm '${{ env.REGISTRY }}/${{ matrix.image }}:${{ steps.version.outputs.version_tag }}'
 
     - name: Smoke test pushed image
       if: steps.filter.outputs.skip != 'true'
       shell: pwsh
-      run: ./smoke-test.ps1 -Name '${{ matrix.image }}' -Registry '${{ env.REGISTRY }}' -Tag '${{ steps.build.outputs.version_tag }}' -Pull
+      run: ./smoke-test.ps1 -Name '${{ matrix.image }}' -Registry '${{ env.REGISTRY }}' -Tag '${{ steps.version.outputs.version_tag }}' -Pull
+
+    - name: Tag the released commit
+      if: steps.filter.outputs.skip != 'true'
+      shell: pwsh
+      env:
+        GH_TOKEN: ${{ github.token }}
+      # Records which commit the published image was built from, for example config-server/5.1.0.
+      run: |
+        gh api "repos/${{ github.repository }}/git/refs" -f "ref=refs/tags/${{ steps.version.outputs.git_tag }}" -f "sha=${{ github.sha }}" --silent
+        if ($LASTEXITCODE -ne 0) { exit 1 }
+        Write-Host "Created tag ${{ steps.version.outputs.git_tag }} at ${{ github.sha }}"

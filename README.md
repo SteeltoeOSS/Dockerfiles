@@ -156,12 +156,19 @@ The script checks start.spring.io for a newer Spring Boot version in your curren
 
 ## Releasing
 
-Releases are triggered by [publishing a GitHub release](https://github.com/SteeltoeOSS/Dockerfiles/releases/new). The release workflow builds and smoke-tests each image, then pushes the following tags:
+Releases are started by hand: run the [Release Images](https://github.com/SteeltoeOSS/Dockerfiles/actions/workflows/release.yaml) workflow from `main` and choose one image or all of them. For each image, the workflow:
 
-- `<version>` - exact version (for example: `4.3.1`)
-- `<major.minor>` - floating minor alias (for example: `4.3`)
-- `<major>` - floating major alias (for example: `4`)
-- `latest`
+1. Fails if the exact version tag already exists in the registry, or if the git tag for it already exists. A published version is never overwritten; see `IMAGE_REVISION` below.
+2. Builds and smoke-tests the image.
+3. Pushes the following tags:
+   - `<version>` - exact version (for example: `4.3.1`)
+   - `<major.minor>` - floating minor alias (for example: `4.3`)
+   - `<major>` - floating major alias (for example: `4`)
+   - `latest`
+4. Pulls the pushed image with Podman and smoke-tests it again.
+5. Creates the git tag `<image>/<version>` (for example: `config-server/5.1.0`) on the commit the image was built from.
+
+When releasing all images, an image whose version is already published fails at step 1 without affecting the others.
 
 ### `IMAGE_REVISION` - hotfix releases
 
